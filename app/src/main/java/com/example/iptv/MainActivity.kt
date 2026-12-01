@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                             AppScreen.DASHBOARD -> {
                                 SmartersDashboardScreen(
                                     accountName = currentAccount?.playlistName ?: "Utente IPTV",
+                                    account = currentAccount,
                                     accountsList = savedAccounts.map { it.playlistName },
                                     timezoneId = selectedTimezoneId,
                                     onSelectAccount = { selectedAccountName ->

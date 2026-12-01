@@ -1,5 +1,6 @@
 package com.example.iptv
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -31,8 +32,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -55,6 +60,7 @@ val SeriesGradient = Brush.horizontalGradient(
 fun SmartersDashboardScreen(
     appName: String = "IPTV PRO",
     accountName: String = "User1234",
+    account: UserAccount? = null,
     accountsList: List<String> = listOf(),
     timezoneId: String = "Europe/Rome",
     onSelectAccount: (String) -> Unit = {},
@@ -69,6 +75,51 @@ fun SmartersDashboardScreen(
 ) {
     val context = LocalContext.current
     var showAccountDialog by remember { mutableStateOf(false) }
+    var showExpiryWarningDialog by remember { mutableStateOf(false) }
+    var subscriptionExpiry by remember { mutableStateOf("Illimitata") }
+
+    LaunchedEffect(account) {
+        if (account != null && account.serverUrl.isNotBlank() && account.username.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                try {
+                    val url = "${account.serverUrl.trimEnd('/')}/player_api.php?username=${account.username}&password=${account.password}"
+                    val response = URL(url).readText()
+                    val json = JSONObject(response)
+                    val userInfo = json.optJSONObject("user_info")
+                    val expDateRaw = userInfo?.optString("exp_date", "")
+
+                    val formatted = parseExpDate(expDateRaw)
+                    val expiryMillis = getExpiryMillis(expDateRaw)
+
+                    withContext(Dispatchers.Main) {
+                        subscriptionExpiry = formatted
+
+                        if (expiryMillis != null) {
+                            val currentTime = System.currentTimeMillis()
+                            val timeLeft = expiryMillis - currentTime
+                            val threeDaysMillis = 3L * 24L * 60L * 60L * 1000L
+
+                            if (timeLeft in 1L..threeDaysMillis) {
+                                val prefs = context.getSharedPreferences("iptv_accounts_prefs", Context.MODE_PRIVATE)
+                                val lastWarningKey = "last_expiry_warning_${account.username}"
+                                val lastWarningTime = prefs.getLong(lastWarningKey, 0L)
+                                val twentyFourHoursMillis = 24L * 60L * 60L * 1000L
+
+                                if (currentTime - lastWarningTime > twentyFourHoursMillis) {
+                                    showExpiryWarningDialog = true
+                                    prefs.edit().putLong(lastWarningKey, currentTime).apply()
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    withContext(Dispatchers.Main) {
+                        subscriptionExpiry = "Illimitata"
+                    }
+                }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -124,7 +175,7 @@ fun SmartersDashboardScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // 3. FOOTER
-            AccountFooterInfo(accountName = accountName)
+            AccountFooterInfo(accountName = accountName, expiryDate = subscriptionExpiry)
         }
 
         // --- DIALOG GESTIONE ACCOUNT ---
@@ -150,6 +201,25 @@ fun SmartersDashboardScreen(
                     onAddNewAccount()
                 },
                 onDismiss = { showAccountDialog = false }
+            )
+        }
+
+        // --- DIALOG AVVISO SCADENZA (Entro 3 giorni, 1 volta ogni 24h) ---
+        if (showExpiryWarningDialog) {
+            AlertDialog(
+                onDismissRequest = { showExpiryWarningDialog = false },
+                title = { Text("⚠️ Attenzione: Abbonamento in Scadenza", color = Color.White, fontWeight = FontWeight.Bold) },
+                text = { Text("Il tuo abbonamento scadrà tra pochi giorni ($subscriptionExpiry). Ti invitiamo a rinnovarlo per continuare a usufruire di tutti i contenuti.", color = Color.LightGray) },
+                confirmButton = {
+                    Button(
+                        onClick = { showExpiryWarningDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C6FF)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Capito", color = Color.Black, fontWeight = FontWeight.Bold)
+                    }
+                },
+                containerColor = Color(0xFF161D2B)
             )
         }
     }
@@ -548,14 +618,39 @@ fun HeaderIconButton(
     }
 }
 
+private fun parseExpDate(expDateStr: String?): String {
+    if (expDateStr.isNullOrBlank() || expDateStr == "null" || expDateStr == "0" || expDateStr == "-1") {
+        return "Illimitata"
+    }
+    return try {
+        val seconds = expDateStr.toLong()
+        val date = Date(seconds * 1000L)
+        val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ITALIAN)
+        sdf.format(date)
+    } catch (_: Exception) {
+        expDateStr
+    }
+}
+
+private fun getExpiryMillis(expDateStr: String?): Long? {
+    if (expDateStr.isNullOrBlank() || expDateStr == "null" || expDateStr == "0" || expDateStr == "-1") {
+        return null
+    }
+    return try {
+        expDateStr.toLong() * 1000L
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @Composable
-fun AccountFooterInfo(accountName: String) {
+fun AccountFooterInfo(accountName: String, expiryDate: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = "Utente: $accountName", color = Color.Gray, fontSize = 13.sp)
-        Text(text = "Scadenza Abbonamento: Illimitata", color = Color.Gray, fontSize = 13.sp)
+        Text(text = "Scadenza Abbonamento: $expiryDate", color = Color.Gray, fontSize = 13.sp)
     }
 }

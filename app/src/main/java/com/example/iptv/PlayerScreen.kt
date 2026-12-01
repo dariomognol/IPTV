@@ -80,42 +80,29 @@ fun PlayerScreen(
     val reconnectHandler = remember { Handler(Looper.getMainLooper()) }
 
     val exoPlayer = remember(videoUrl) {
-        if (isLiveStream) {
-            LivePlayerHolder.getPlayer(context).apply {
-                val currentUri = currentMediaItem?.localConfiguration?.uri?.toString()
-                if (currentUri != videoUrl || !isPlaying) {
-                    setMediaItem(MediaItem.fromUri(videoUrl))
-                    prepare()
-                    play()
-                }
-            }
-        } else {
-            LivePlayerHolder.stopStream()
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+            .setAllowCrossProtocolRedirects(true)
 
-            val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                .setAllowCrossProtocolRedirects(true)
-
-            val customLoadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy() {
-                override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long = 5000L
-                override fun getMinimumLoadableRetryCount(dataType: Int): Int = 10
-            }
-
-            val mediaSourceFactory = DefaultMediaSourceFactory(context)
-                .setDataSourceFactory(httpDataSourceFactory)
-                .setLoadErrorHandlingPolicy(customLoadErrorHandlingPolicy)
-
-            ExoPlayer.Builder(context)
-                .setMediaSourceFactory(mediaSourceFactory)
-                .build().apply {
-                    setMediaItem(MediaItem.fromUri(videoUrl))
-                    prepare()
-                    if (startPositionMs > 0) {
-                        seekTo(startPositionMs)
-                    }
-                    playWhenReady = true
-                }
+        val customLoadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy() {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long = 5000L
+            override fun getMinimumLoadableRetryCount(dataType: Int): Int = 10
         }
+
+        val mediaSourceFactory = DefaultMediaSourceFactory(context)
+            .setDataSourceFactory(httpDataSourceFactory)
+            .setLoadErrorHandlingPolicy(customLoadErrorHandlingPolicy)
+
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build().apply {
+                setMediaItem(MediaItem.fromUri(videoUrl))
+                prepare()
+                if (startPositionMs > 0) {
+                    seekTo(startPositionMs)
+                }
+                playWhenReady = true
+            }
     }
 
     val reconnectRunnable = remember(exoPlayer) {
@@ -197,16 +184,12 @@ fun PlayerScreen(
 
         onDispose {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            if (!isLiveStream) {
+            if (!isLiveStream && streamId.isNotEmpty()) {
                 val currentPos = exoPlayer.currentPosition
                 val totalDur = exoPlayer.duration
-                if (streamId.isNotEmpty()) {
-                    watchPrefs.savePosition(streamId, currentPos, totalDur)
-                }
-                exoPlayer.release()
-            } else {
-                LivePlayerHolder.stopStream()
+                watchPrefs.savePosition(streamId, currentPos, totalDur)
             }
+            exoPlayer.release()
             reconnectHandler.removeCallbacks(reconnectRunnable)
             exoPlayer.removeListener(listener)
         }

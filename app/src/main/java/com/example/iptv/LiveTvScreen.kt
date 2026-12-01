@@ -387,7 +387,6 @@ fun LiveTvScreen(
                                     selectedChannelId = channel.streamId
                                     LiveTvCache.lastSelectedChannelId = channel.streamId
                                     if (isSelected) {
-                                        exoPlayer.pause()
                                         onChannelSelect(channel)
                                     } else {
                                         selectedChannel = channel
@@ -419,7 +418,6 @@ fun LiveTvScreen(
                             selectedChannel?.let {
                                 selectedChannelId = it.streamId
                                 LiveTvCache.lastSelectedChannelId = it.streamId
-                                exoPlayer.pause()
                                 onChannelSelect(it)
                             }
                         }
@@ -438,27 +436,7 @@ fun LiveTvScreen(
                             modifier = Modifier.fillMaxSize()
                         )
 
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = Color.Black.copy(alpha = 0.75f),
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(8.dp)
-                        ) {
-                            val activeLoad = selectedChannel?.let { LivePlayerHolder.getChannelLoad(it.streamId) } ?: 15
-                            val badgeColor = when {
-                                activeLoad < 35 -> Color(0xFF4CAF50)
-                                activeLoad < 75 -> Color(0xFFFFC107)
-                                else -> Color(0xFFFF4242)
-                            }
-                            Text(
-                                text = "● Carico Server: $activeLoad%",
-                                color = badgeColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                            )
-                        }
+
 
                         Surface(
                             shape = RoundedCornerShape(4.dp),
@@ -848,28 +826,7 @@ fun LiveChannelRowItem(
                 modifier = Modifier.weight(1f)
             )
 
-            // Badge Carico Server % Reale
-            val loadPercentage = LivePlayerHolder.getChannelLoad(channel.streamId)
 
-            val loadColor = when {
-                loadPercentage < 35 -> Color(0xFF4CAF50)
-                loadPercentage < 75 -> Color(0xFFFFC107)
-                else -> Color(0xFFFF4242)
-            }
-
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = loadColor.copy(alpha = 0.15f),
-                border = BorderStroke(1.dp, loadColor.copy(alpha = 0.4f))
-            ) {
-                Text(
-                    text = "$loadPercentage%",
-                    color = loadColor,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-            }
 
             var isFavFocused by remember { mutableStateOf(false) }
             IconButton(
